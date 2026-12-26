@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MoliVan</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section class="esito" id="esito" data-tono="attesa" aria-live="polite">
+    <h1 id="titolo">Controllo Vanguard…</h1>
+    <p id="testo">Un secondo.</p>
+    <p id="errore" class="errore" hidden></p>
+    <div class="azioni" id="azioni"></div>
+  </section>
+  <section class="controlli">
+    <ul id="righe"></ul>
+    <label class="interruttore">
+      <input type="checkbox" id="controllo">
+      <span>Controlla Vanguard a ogni accensione</span>
+      <small>Si apre solo se qualcosa non va.</small>
+    </label>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
