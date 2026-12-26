@@ -8,6 +8,7 @@ const REASONS = {
   vgk_off_next_boot: ['You can play, for now', 'The Vanguard driver is disabled: Valorant would not start after the next boot. FIX corrects it.'],
   windows11_requirements: ['Windows 11 is not ready', 'Vanguard needs Secure Boot and TPM 2.0 here. You turn them on in the BIOS: FIX can\'t do that.'],
   vgc_disabled: ['Valorant is blocked', 'The Vanguard service is disabled. FIX turns it back on, without restarting.'],
+  vanguard_error: ['Vanguard stopped with an error', 'It lost contact with Riot. FIX reconnects it, without restarting the PC.'],
   vgk_disabled: ['Restart needed', 'The Vanguard driver was disabled, so it did not load at boot. FIX turns it back on, then one restart is enough.'],
   vgk_failed: ['Restart needed', 'Vanguard did not load at boot. This usually happens when you restart before it has finished starting. FIX corrects the cause, then one restart is enough.'],
   vgk_closed: ['Restart needed', 'Vanguard was running, then it was closed, perhaps from its icon near the clock. Reopening it is not enough: Valorant would show VAN 57.'],
@@ -19,8 +20,12 @@ const TONES = { ready: 'ok', warning: 'warning', repairable: 'bad', needs_restar
 let last = null;
 let busy = false;
 let watch = 0;
+let lastRepair = 0;
+// True while the screen shows the plain status, which refreshes by itself.
+let live = false;
 
 function show(tone, title, text, actions = [], error = '') {
+  live = false;
   $('verdict').dataset.tone = tone;
   $('title').textContent = title;
   $('text').textContent = text;
@@ -71,10 +76,13 @@ function render(s, error = '') {
   rows(s.facts);
   $('check').checked = s.check;
   const { outcome, reason } = s.diagnosis;
-  const [title, text] = REASONS[reason];
+  let [title, text] = REASONS[reason];
+  if (reason === 'vanguard_error') title = `Vanguard stopped: VAN ${s.facts.van_code}`;
   const actions = outcome === 'missing' ? [['Open Riot', play, 'primary']] : [['FIX', fix, 'primary fix']];
   if (outcome === 'ready' || outcome === 'warning') actions.push(['Open Valorant', play]);
+  if (outcome !== 'missing' && outcome !== 'needs_restart') actions.push(['I see VAN 68', connection]);
   show(TONES[outcome], title, text, actions, error);
+  live = true;
 }
 
 async function fix() {
@@ -91,9 +99,10 @@ async function repair() {
   busy = true;
   watch++;
   const before = last;
-  show('waiting', 'Repairing Vanguard…', 'Accept the Windows prompt. It takes a few seconds.');
+  show('waiting', 'Repairing Vanguard…', 'If Windows asks for permission, accept it. It takes a few seconds.');
   try {
     const s = await invoke('repair');
+    lastRepair = Date.now();
     busy = false;
     const { outcome } = s.diagnosis;
     if (outcome === 'needs_restart') askRestart(s, before);
@@ -147,16 +156,92 @@ async function watchGame(since) {
     if (result.startsWith('fault:')) {
       const s = await invoke('status');
       if (result === 'fault:VanguardNeedsReboot') return askRestart(s, s.diagnosis.outcome === 'needs_restart' ? s : { diagnosis: { reason: 'vgk_late' } });
-      return render(s, `Valorant stopped: ${result.slice(6)}. Press FIX. If it happens again, reinstall Vanguard.`);
+      return vanguardDropped(s);
     }
     if (result === 'started' && !started) started = Date.now();
     if (started && Date.now() - started > 15000) {
       const s = await invoke('status');
       last = s;
       rows(s.facts);
-      return show('ok', 'Valorant started', 'No Vanguard errors. Have a good game.', [['Check again', refresh]]);
+      show('ok', 'Valorant started', 'No Vanguard errors. Leave me open and I will tell you if Vanguard drops while you play.', [['Check again', refresh]]);
+      return watchMatch(mine);
     }
   }
+}
+
+// VAN 59 can also appear in the middle of a session.
+async function watchMatch(mine) {
+  while (mine === watch) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const health = await invoke('game_health');
+    if (mine !== watch) return;
+    if (health.startsWith('fault:')) {
+      const s = await invoke('status');
+      return s.diagnosis.outcome === 'needs_restart' ? askRestart(s, s) : vanguardDropped(s);
+    }
+    if (health === 'closed') return refresh();
+  }
+}
+
+function vanguardDropped(s) {
+  last = s;
+  rows(s.facts);
+  const code = s.facts.van_code ? `VAN ${s.facts.van_code}` : 'an error such as VAN 59';
+  // Riot's order: reconnect first, reinstall Vanguard only if it comes back.
+  if (lastRepair && Date.now() - lastRepair < 60 * 60 * 1000) return askReinstall();
+  show('bad', 'Vanguard dropped out', `Valorant lost contact with Vanguard and shows ${code}. FIX closes the game, reconnects Vanguard and reopens Riot, without restarting the PC.`,
+    [['FIX', fix, 'primary fix'], ['I see VAN 68', connection]]);
+}
+
+// VAN 68: Vanguard lost its connection or session.
+function connection() {
+  watch++;
+  show('warning', 'VAN 68 is about the connection', 'Vanguard lost its connection or session. FIX restarts Vanguard and Riot. The connection test takes about 10 seconds and shows whether the problem is your home network or your provider.',
+    [['Test connection', testConnection, 'primary'], ['FIX', fix], ['Back', refresh]]);
+}
+
+const LINES = {
+  good: ['ok', 'Your connection looks stable', 'The line is probably not the cause right now. Press FIX. If VAN 68 comes back, reset the network.'],
+  home_network: ['bad', 'The problem is in your home', 'Data gets lost between this PC and the router. Use a network cable, or move closer to the router. Resetting Windows will not fix a weak Wi-Fi signal.'],
+  provider: ['bad', 'The problem is your line', 'The router answers well, but the internet connection beyond it is unstable. Stop downloads and streaming, turn off any VPN, and restart the router. If it stays like this, contact your provider.'],
+  unstable: ['bad', 'Your connection is unstable', 'Data gets lost, but the router does not say where. Try a network cable first, stop downloads, turn off any VPN, then restart the router.'],
+  offline: ['bad', 'No answer from the internet', 'Check that the PC is online. A firewall or VPN that blocks pings can also cause this result.'],
+};
+
+async function testConnection() {
+  show('waiting', 'Testing the connection…', 'About 10 seconds. A very poor line takes longer.');
+  const mine = ++watch;
+  const r = await invoke('test_connection');
+  if (mine !== watch) return;
+  const [tone, title, text] = LINES[r.line];
+  const lost = (p) => `${Math.round((p.lost / p.sent) * 100)}% lost, ${p.average_ms} ms`;
+  const numbers = r.line === 'offline' ? '' : ` Internet: ${lost(r.internet)}.${r.router && r.router.lost < r.router.sent ? ` Router: ${lost(r.router)}.` : ''}`;
+  show(tone, title, text + numbers, [['Test again', testConnection, 'primary'], ['FIX', fix], ['Reset network', askReset], ['Back', refresh]]);
+}
+
+function askReset() {
+  show('warning', 'Reset the network?', 'This clears the DNS cache, syncs the clock and resets the Windows network settings, as Riot suggests. It needs a restart. If you set a fixed IP address by hand, note it down first: you may have to enter it again. VPN programs may need repairing too.',
+    [['Reset network', resetNetwork, 'primary'], ['Back', connection]]);
+}
+
+async function resetNetwork() {
+  if (busy) return;
+  busy = true;
+  show('waiting', 'Resetting the network…', 'Accept the Windows prompt.');
+  try {
+    await invoke('reset_network');
+    show('warning', 'Network reset. Now restart', 'The new settings take effect after a restart, then I reopen Riot for you.', [['Restart now', restart, 'primary'], ['Later', refresh]]);
+  } catch (e) { render(await invoke('status'), String(e)); }
+  busy = false;
+}
+
+function askReinstall() {
+  show('warning', 'It happened again', 'Test the connection first: a weak line causes these drops too. If it is stable, reinstall Vanguard: uninstall Riot Vanguard from the Windows list, restart the PC, then open Riot and press Play. The clean copy needs one more restart.',
+    [['Test connection', testConnection, 'primary'], ['Open Windows apps', openApps], ['Try FIX again', fix]]);
+}
+
+async function openApps() {
+  try { await invoke('open_apps_settings'); } catch (e) { render(last, String(e)); }
 }
 
 async function refresh() {
@@ -181,7 +266,7 @@ async function afterRestart() {
   render(s, 'The restart was not enough. Don\'t restart again yet: uninstall Riot Vanguard from Windows Settings, then open Riot and let it reinstall.');
 }
 
-const waitingForFix = () => !busy && $('error').hidden && !!document.querySelector('button.fix');
+const waitingForFix = () => live && !busy && $('error').hidden;
 
 (async () => {
   const s = await invoke('status');

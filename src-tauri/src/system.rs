@@ -4,6 +4,7 @@
 use crate::diagnosis::{Confirmation, Facts, START_AUTO, START_SYSTEM, BOOT_MARGIN_S};
 use std::ffi::OsStr;
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -88,6 +89,17 @@ fn service_state(name: &str) -> u32 {
     unsafe {
         let mut st: SERVICE_STATUS = std::mem::zeroed();
         if QueryServiceStatus(s.0, &mut st) == 0 { 0 } else { st.dwCurrentState }
+    }
+}
+
+/// Vanguard leaves the VAN code as the exit code of `vgc`. Larger numbers are other errors.
+fn van_code() -> Option<u32> {
+    let s = open_service("vgc", SERVICE_QUERY_STATUS)?;
+    unsafe {
+        let mut st: SERVICE_STATUS = std::mem::zeroed();
+        let read = QueryServiceStatus(s.0, &mut st) != 0;
+        let failed = st.dwCurrentState == SERVICE_STOPPED && st.dwWin32ExitCode != 0;
+        (read && failed && (1..10_000).contains(&st.dwServiceSpecificExitCode)).then_some(st.dwServiceSpecificExitCode)
     }
 }
 
@@ -265,6 +277,7 @@ pub fn read_facts() -> Facts {
         vgk_delay_s: starts.last().filter(|_| vgk_running).map(|(s, _)| *s),
         vgc_start: service_start("vgc"),
         vgc_running: running("vgc"),
+        van_code: van_code(),
         confirmation: confirmation(),
         game_open: game_open(),
         windows_11: windows_build() >= 22000,
@@ -274,7 +287,7 @@ pub fn read_facts() -> Facts {
     }
 }
 
-/// Runs elevated, without a window. Takes no parameters.
+/// Runs without a window and takes no parameters. Changing the start type needs elevation.
 pub fn repair_services() -> i32 {
     if service_start("vgk").is_none() || service_start("vgc").is_none() {
         return exit_code::MISSING;
@@ -308,10 +321,23 @@ pub fn repair_services() -> i32 {
     }
 }
 
+/// Restarting `vgc` alone usually needs no administrator prompt: try that first.
+pub fn repair() -> i32 {
+    let configured = service_start("vgk") == Some(START_SYSTEM) && service_start("vgc") == Some(START_AUTO);
+    if configured && repair_services() == exit_code::OK {
+        return exit_code::OK;
+    }
+    repair_as_admin()
+}
+
 /// Relaunches this same program as administrator and waits for it.
-pub fn repair_as_admin() -> i32 {
+fn repair_as_admin() -> i32 {
+    run_as_admin("--repair")
+}
+
+fn run_as_admin(argument: &str) -> i32 {
     let Ok(exe) = std::env::current_exe() else { return exit_code::CONFIG };
-    let (verb, file, arg) = (wide("runas"), wide(exe), wide("--repair"));
+    let (verb, file, arg) = (wide("runas"), wide(exe), wide(argument));
     unsafe {
         let mut i: SHELLEXECUTEINFOW = std::mem::zeroed();
         i.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -368,6 +394,29 @@ pub fn set_check(enabled: bool) -> Result<(), String> {
     }
 }
 
+/// The network reset Riot suggests, plus the Windows clock. Runs elevated.
+/// It takes effect after a restart.
+pub fn reset_network() -> i32 {
+    let run = |program: &str, args: &[&str]| {
+        Command::new(program).args(args).creation_flags(NO_WINDOW).status().is_ok_and(|s| s.success())
+    };
+    run("ipconfig.exe", &["/flushdns"]);
+    run("sc.exe", &["start", "w32time"]);
+    run("w32tm.exe", &["/resync"]);
+    // Windows often reports an error here even when the reset worked.
+    run("netsh.exe", &["int", "ip", "reset"]);
+    if run("netsh.exe", &["winsock", "reset"]) { exit_code::OK } else { exit_code::CONFIG }
+}
+
+pub fn reset_network_as_admin() -> i32 {
+    run_as_admin("--reset-network")
+}
+
+/// Windows' own list of apps, where Riot Vanguard can be uninstalled.
+pub fn open_apps_settings() -> Result<(), String> {
+    Command::new("explorer.exe").arg("ms-settings:appsfeatures").spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Without WebView2 the window cannot be drawn: better to say so than to exit silently.
 pub fn warn_webview2() {
     let text = "MoliVan needs Microsoft Edge WebView2, which is missing on this PC.\n\nDownload it from Microsoft, then reopen MoliVan:\nhttps://go.microsoft.com/fwlink/p/?LinkId=2124703";
@@ -382,8 +431,29 @@ pub fn game_result(since: SystemTime) -> String {
     if !recent {
         return "waiting".into();
     }
-    let text = String::from_utf8_lossy(&fs::read(&f).unwrap_or_default()).into_owned();
-    parse_log(&text)
+    parse_log(&String::from_utf8_lossy(&fs::read(&f).unwrap_or_default()))
+}
+
+/// While playing: reads only the end of the log, to stay light on the disk.
+pub fn game_health() -> String {
+    const TAIL: u64 = 256 * 1024;
+    let read_tail = || -> std::io::Result<String> {
+        let base = std::env::var("LOCALAPPDATA").map_err(std::io::Error::other)?;
+        let mut f = fs::File::open(Path::new(&base).join(r"VALORANT\Saved\Logs\ShooterGame.log"))?;
+        let len = f.metadata()?.len();
+        f.seek(SeekFrom::Start(len.saturating_sub(TAIL)))?;
+        let mut b = Vec::new();
+        f.read_to_end(&mut b)?;
+        Ok(String::from_utf8_lossy(&b).into_owned())
+    };
+    let result = parse_log(&read_tail().unwrap_or_default());
+    if result.starts_with("fault:") {
+        result
+    } else if game_open() {
+        "playing".into()
+    } else {
+        "closed".into()
+    }
 }
 
 fn parse_log(text: &str) -> String {

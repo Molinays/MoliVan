@@ -34,6 +34,8 @@ pub struct Facts {
     pub vgk_delay_s: Option<i64>,
     pub vgc_start: Option<u32>,
     pub vgc_running: bool,
+    /// VAN code left by `vgc` when it stopped with an error, such as 59.
+    pub van_code: Option<u32>,
     pub confirmation: Confirmation,
     pub game_open: bool,
     pub windows_11: bool,
@@ -65,6 +67,8 @@ pub enum Reason {
     VgcManual,
     VgkOffNextBoot,
     VgcDisabled,
+    /// `vgc` stopped with a VAN error while the driver was fine.
+    VanguardError,
     VgkDisabled,
     VgkFailed,
     /// Loaded at boot, then closed by someone.
@@ -108,6 +112,9 @@ pub fn diagnose(f: &Facts) -> Diagnosis {
     if vgc != START_AUTO && vgc != START_MANUAL {
         return d(Outcome::Repairable, Reason::VgcDisabled);
     }
+    if f.van_code.is_some() && !f.vgc_running {
+        return d(Outcome::Repairable, Reason::VanguardError);
+    }
     if f.windows_11 && !(f.secure_boot && f.tpm2) {
         return d(Outcome::Warning, Reason::Windows11Requirements);
     }
@@ -136,6 +143,7 @@ mod tests {
             vgk_delay_s: Some(7),
             vgc_start: Some(START_AUTO),
             vgc_running: true,
+            van_code: None,
             confirmation: Confirmation::Confirmed,
             game_open: false,
             windows_11: false,
@@ -176,6 +184,16 @@ mod tests {
         expect(Facts { windows_11: false, secure_boot: false, tpm2: false, ..healthy() }, Outcome::Ready, Reason::AllGood);
     }
 
+    #[test]
+    fn van_errors() {
+        // VAN 59: the driver is fine, only vgc stopped.
+        expect(Facts { vgc_running: false, van_code: Some(59), ..healthy() }, Outcome::Repairable, Reason::VanguardError);
+        // An old code does not matter once vgc is running again.
+        expect(Facts { van_code: Some(59), ..healthy() }, Outcome::Ready, Reason::AllGood);
+        // The driver still comes first.
+        expect(Facts { vgk_running: false, vgk_loaded_at_boot: false, vgc_running: false, van_code: Some(57), ..healthy() }, Outcome::NeedsRestart, Reason::VgkFailed);
+    }
+
     // Every combination: never "you can play" when the game would fail.
     #[test]
     fn no_false_green_light() {
@@ -185,16 +203,17 @@ mod tests {
         for vgk_start in starts {
             for vgc_start in starts {
                 for vgk_delay_s in delays {
-                    for bit in 0u32..128 {
+                    for bit in 0u32..256 {
                         let b = |n: u32| bit >> n & 1 == 1;
                         let f = Facts {
                             files_present: b(0), vgk_start, vgk_running: b(1), vgk_delay_s, vgc_start,
                             vgc_running: b(2), game_open: b(3), windows_11: b(4), secure_boot: b(5), tpm2: b(6),
+                            van_code: b(7).then_some(59),
                             ..healthy()
                         };
                         let r = diagnose(&f);
                         let playable = f.files_present && f.vgk_running && vgk_start.is_some()
-                            && matches!(vgc_start, Some(2 | 3)) && !matches!(vgk_delay_s, Some(s) if s > 120);
+                            && matches!(vgc_start, Some(2 | 3)) && (f.van_code.is_none() || f.vgc_running) && !matches!(vgk_delay_s, Some(s) if s > 120);
                         assert_eq!(matches!(r.outcome, Outcome::Ready | Outcome::Warning), playable, "{f:?} -> {r:?}");
                         // A restart is requested only if the driver was not running since boot.
                         if r.outcome == Outcome::NeedsRestart {
@@ -205,6 +224,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(tried, 6 * 6 * 6 * 128);
+        assert_eq!(tried, 6 * 6 * 6 * 256);
     }
 }
