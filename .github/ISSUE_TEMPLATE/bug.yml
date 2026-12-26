@@ -1,0 +1,30 @@
+name: Bug report
+description: FIX didn't work, or MoliVan says something wrong
+labels: [bug]
+body:
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: input
+    id: code
+    attributes:
+      label: Game and error code
+      placeholder: Valorant, VAN 57
+    validations:
+      required: true
+  - type: textarea
+    id: screen
+    attributes:
+      label: What does MoliVan show?
+      description: A screenshot of the window is fine. Take it before restarting.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened before?
+      placeholder: I restarted twice in a row, then...

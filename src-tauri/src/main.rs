@@ -1,75 +1,75 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod diagnosi;
-mod sistema;
+mod diagnosis;
+mod system;
 
-use diagnosi::{diagnosi, Diagnosi, Esito, Fatti};
+use diagnosis::{diagnose, Diagnosis, Outcome, Facts};
 use serde::Serialize;
-use sistema::codice;
+use system::exit_code;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use tauri::Manager;
 
 #[derive(Serialize)]
-struct Stato {
-    fatti: Fatti,
-    diagnosi: Diagnosi,
-    controllo: bool,
-    dopo_riavvio: bool,
+struct Status {
+    facts: Facts,
+    diagnosis: Diagnosis,
+    check: bool,
+    after_restart: bool,
 }
 
-fn ha_argomento(a: &str) -> bool {
+fn has_arg(a: &str) -> bool {
     std::env::args().skip(1).any(|x| x == a)
 }
 
 #[tauri::command(async)]
-fn stato() -> Stato {
-    let fatti = sistema::leggi();
-    Stato { diagnosi: diagnosi(&fatti), fatti, controllo: sistema::controllo_attivo(), dopo_riavvio: ha_argomento("--dopo-riavvio") }
+fn status() -> Status {
+    let facts = system::read_facts();
+    Status { diagnosis: diagnose(&facts), facts, check: system::check_enabled(), after_restart: has_arg("--after-restart") }
 }
 
-/// Chiude Riot, ripara i servizi e rilegge lo stato. Non apre niente.
+/// Closes Riot, repairs the services and reads the state again. Opens nothing.
 #[tauri::command(async)]
-fn ripara() -> Result<Stato, String> {
-    if !sistema::chiudi_riot() {
-        return Err("Non riesco a chiudere Riot. Chiudilo a mano e riprova.".into());
+fn repair() -> Result<Status, String> {
+    if !system::close_riot() {
+        return Err("Riot could not be closed. Close it yourself and try again.".into());
     }
-    match sistema::ripara_come_admin() {
-        codice::OK => Ok(stato()),
-        codice::ANNULLATO => Err("Senza il permesso di amministratore non posso riparare Vanguard.".into()),
-        codice::MANCANTE => Err("I servizi di Vanguard non esistono più. Apri Riot: lo reinstalla da solo.".into()),
-        codice::VGC_NON_PARTE => Err("Il servizio di Vanguard non parte. Va reinstallato.".into()),
-        codice::NON_CONFERMATO => Err("Vanguard non ha confermato lo stato. Aspetta 3 minuti e riprova, senza riavviare.".into()),
-        c => Err(format!("Windows ha rifiutato la modifica ai servizi (codice {c}).")),
+    match system::repair_as_admin() {
+        exit_code::OK => Ok(status()),
+        exit_code::CANCELLED => Err("Vanguard can't be repaired without administrator permission.".into()),
+        exit_code::MISSING => Err("The Vanguard services no longer exist. Open Riot: it reinstalls them.".into()),
+        exit_code::VGC_NOT_STARTING => Err("The Vanguard service doesn't start. Reinstall Vanguard.".into()),
+        exit_code::NOT_CONFIRMED => Err("Vanguard did not confirm its state. Wait 3 minutes and try again, without restarting.".into()),
+        c => Err(format!("Windows refused the change to the services (code {c}).")),
     }
 }
 
 #[tauri::command(async)]
-fn apri_riot() -> Result<(), String> {
-    sistema::apri_riot()
+fn open_riot() -> Result<(), String> {
+    system::open_riot()
 }
 
 #[tauri::command(async)]
-fn riavvia() -> Result<(), String> {
-    sistema::riavvia()
+fn restart() -> Result<(), String> {
+    system::restart()
 }
 
 #[tauri::command(async)]
-fn imposta_controllo(attivo: bool) -> Result<bool, String> {
-    sistema::imposta_controllo(attivo)?;
-    Ok(sistema::controllo_attivo())
+fn set_check(enabled: bool) -> Result<bool, String> {
+    system::set_check(enabled)?;
+    Ok(system::check_enabled())
 }
 
 #[tauri::command(async)]
-fn esito_gioco(dal_ms: u64) -> String {
-    sistema::esito_gioco(UNIX_EPOCH + Duration::from_millis(dal_ms))
+fn game_result(since_ms: u64) -> String {
+    system::game_result(UNIX_EPOCH + Duration::from_millis(since_ms))
 }
 
-/// All'accensione: se Vanguard è a posto non si vede niente.
-fn controllo_silenzioso_ok() -> bool {
+/// At boot: nothing is shown when Vanguard is fine.
+fn silent_check_ok() -> bool {
     let t = Instant::now();
     loop {
-        let e = diagnosi(&sistema::leggi()).esito;
-        if matches!(e, Esito::Pronto | Esito::Avviso) {
+        let e = diagnose(&system::read_facts()).outcome;
+        if matches!(e, Outcome::Ready | Outcome::Warning) {
             return true;
         }
         if t.elapsed() > Duration::from_secs(60) {
@@ -80,14 +80,14 @@ fn controllo_silenzioso_ok() -> bool {
 }
 
 fn main() {
-    if ha_argomento("--ripara") {
-        std::process::exit(sistema::ripara_servizi());
+    if has_arg("--repair") {
+        std::process::exit(system::repair_services());
     }
-    if ha_argomento("--controllo") && controllo_silenzioso_ok() {
+    if has_arg("--check") && silent_check_ok() {
         return;
     }
     if tauri::webview_version().is_err() {
-        return sistema::avviso_webview2();
+        return system::warn_webview2();
     }
     tauri::Builder::default()
         .setup(|app| {
@@ -96,7 +96,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stato, ripara, apri_riot, riavvia, imposta_controllo, esito_gioco])
+        .invoke_handler(tauri::generate_handler![status, repair, open_riot, restart, set_check, game_result])
         .run(tauri::generate_context!())
-        .expect("MoliVan non si avvia");
+        .expect("MoliVan failed to start");
 }

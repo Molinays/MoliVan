@@ -1,7 +1,7 @@
 [package]
 name = "molivan"
-version = "1.0.0"
-description = "Rimette in moto Vanguard e Valorant"
+version = "1.0.1"
+description = "Gets Valorant running again when Vanguard blocks it"
 authors = ["Molinays"]
 license = "MIT"
 repository = "https://github.com/Molinays/MoliVan"

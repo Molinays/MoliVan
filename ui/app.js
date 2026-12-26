@@ -1,194 +1,196 @@
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 
-const MOTIVI = {
-  tutto_ok: ['Puoi giocare', 'Vanguard è attivo dall\'accensione. Se Valorant fa ancora storie, premi FIX.'],
-  partenza_non_verificata: ['Dovresti poter giocare', 'Vanguard è attivo, ma non riesco a sapere se lo era già all\'accensione. Se Valorant dà VAN 57 serve un riavvio.'],
-  vgc_manuale: ['Puoi giocare', 'Il servizio di Vanguard però è su Manuale: è così che nasce il doppio riavvio. FIX lo sistema.'],
-  vgk_spento_prossima_volta: ['Puoi giocare, solo per ora', 'Il driver di Vanguard è disattivato: alla prossima accensione Valorant non partirebbe. FIX lo sistema.'],
-  requisiti_windows11: ['Windows 11 non è a posto', 'Vanguard qui vuole Secure Boot e TPM 2.0. Si attivano dal BIOS: FIX non può farlo.'],
-  vgc_disattivato: ['Valorant è bloccato', 'Il servizio di Vanguard è disattivato. FIX lo riattiva, senza riavviare.'],
-  vgk_disattivato: ['Serve un riavvio', 'Il driver di Vanguard era disattivato, quindi non è partito all\'accensione. FIX lo riattiva, poi basta un riavvio.'],
-  vgk_fallito: ['Serve un riavvio', 'Vanguard non è partito all\'accensione. Di solito succede se riavvii prima che abbia finito di avviarsi. FIX sistema la causa, poi basta un riavvio.'],
-  vgk_chiuso: ['Serve un riavvio', 'Vanguard era partito, poi qualcuno lo ha chiuso, magari dalla sua icona vicino all\'orologio. Riaprirlo non basta: Valorant darebbe VAN 57.'],
-  vgk_in_ritardo: ['Serve un riavvio', 'Vanguard è partito dopo l\'accensione. Riot sbloccherebbe Gioca, ma Valorant darebbe VAN 57.'],
-  non_installato: ['Vanguard non c\'è', 'Manca un pezzo di Vanguard. Apri Riot e premi Gioca: lo reinstalla da solo.'],
+const REASONS = {
+  all_good: ['You can play', 'Vanguard has been running since boot. If Valorant still complains, press FIX.'],
+  load_time_unknown: ['You should be able to play', 'Vanguard is running, but I can\'t tell whether it was there since boot. If Valorant shows VAN 57, you need a restart.'],
+  vgc_manual: ['You can play', 'The Vanguard service is set to Manual, though, and that is how restart loops begin. FIX corrects it.'],
+  vgk_off_next_boot: ['You can play, for now', 'The Vanguard driver is disabled: Valorant would not start after the next boot. FIX corrects it.'],
+  windows11_requirements: ['Windows 11 is not ready', 'Vanguard needs Secure Boot and TPM 2.0 here. You turn them on in the BIOS: FIX can\'t do that.'],
+  vgc_disabled: ['Valorant is blocked', 'The Vanguard service is disabled. FIX turns it back on, without restarting.'],
+  vgk_disabled: ['Restart needed', 'The Vanguard driver was disabled, so it did not load at boot. FIX turns it back on, then one restart is enough.'],
+  vgk_failed: ['Restart needed', 'Vanguard did not load at boot. This usually happens when you restart before it has finished starting. FIX corrects the cause, then one restart is enough.'],
+  vgk_closed: ['Restart needed', 'Vanguard was running, then it was closed, perhaps from its icon near the clock. Reopening it is not enough: Valorant would show VAN 57.'],
+  vgk_late: ['Restart needed', 'Vanguard started after boot. Riot would let you press Play, but Valorant would show VAN 57.'],
+  not_installed: ['Vanguard is missing', 'Part of Vanguard is not there. Open Riot and press Play: it reinstalls Vanguard.'],
 };
-const TONI = { pronto: 'ok', avviso: 'avviso', riparabile: 'male', riavvio: 'male', mancante: 'male' };
+const TONES = { ready: 'ok', warning: 'warning', repairable: 'bad', needs_restart: 'bad', missing: 'bad' };
 
-let ultimo = null;
-let occupato = false;
-let guardia = 0;
+let last = null;
+let busy = false;
+let watch = 0;
 
-function mostra(tono, titolo, testo, azioni = [], errore = '') {
-  $('esito').dataset.tono = tono;
-  $('titolo').textContent = titolo;
-  $('testo').textContent = testo;
-  $('errore').textContent = errore;
-  $('errore').hidden = !errore;
-  $('azioni').replaceChildren(...azioni.map(([nome, fai, classe]) => {
+function show(tone, title, text, actions = [], error = '') {
+  $('verdict').dataset.tone = tone;
+  $('title').textContent = title;
+  $('text').textContent = text;
+  $('error').textContent = error;
+  $('error').hidden = !error;
+  $('actions').replaceChildren(...actions.map(([label, run, style]) => {
     const b = document.createElement('button');
-    b.textContent = nome;
-    b.className = classe || '';
-    b.addEventListener('click', fai);
+    b.textContent = label;
+    b.className = style || '';
+    b.addEventListener('click', run);
     return b;
   }));
 }
 
-function righe(f) {
-  const avvio = { 0: 'boot', 1: 'di sistema', 2: 'Automatico', 3: 'Manuale', 4: 'Disattivato' };
-  const tardi = f.vgk_ritardo_s !== null && f.vgk_ritardo_s > 120;
-  const lista = [
-    [!f.vgk_attivo || tardi ? 'male' : f.vgk_avvio === 1 ? 'ok' : 'avviso', 'Driver di Vanguard',
-      f.vgk_avvio === null ? 'Non installato'
-        : !f.vgk_attivo ? (f.vgk_partito_al_boot ? 'Chiuso dopo l\'accensione' : f.vgk_avvio === 1 ? 'Non è partito' : 'Disattivato')
-        : tardi ? 'Partito dopo l\'accensione'
-        : f.vgk_avvio === 1 ? 'Attivo dall\'accensione' : 'Attivo, ma spento dalla prossima accensione'],
-    [f.vgc_avvio === 2 ? 'ok' : f.vgc_avvio === 3 ? 'avviso' : 'male', 'Servizio di Vanguard',
-      f.vgc_avvio === null ? 'Non installato' : `${avvio[f.vgc_avvio] ?? 'Sconosciuto'}, ${f.vgc_attivo ? 'attivo' : 'fermo'}`],
-    [f.conferma === 'in_attesa' ? 'avviso' : f.conferma === 'sconosciuto' ? 'info' : 'ok', 'Avvio confermato',
-      { confermato: 'Sì', in_attesa: 'Non ancora: aspetta prima di riavviare', spento_bene: 'Sì', assente: 'Nessun blocco', sconosciuto: 'Non leggibile' }[f.conferma]],
-    [f.secure_boot && f.tpm2 ? 'ok' : f.windows_11 ? 'male' : 'info', 'Secure Boot e TPM 2.0',
-      f.secure_boot && f.tpm2 ? 'Attivi' : f.windows_11 ? 'Mancano: servono su Windows 11' : 'Non attivi, su Windows 10 non servono'],
-    [f.riot_trovato ? 'ok' : 'male', 'Client Riot', f.riot_trovato ? 'Trovato' : 'Non trovato'],
+function rows(f) {
+  const start = { 0: 'Boot', 1: 'System', 2: 'Automatic', 3: 'Manual', 4: 'Disabled' };
+  const late = f.vgk_delay_s !== null && f.vgk_delay_s > 120;
+  const list = [
+    [!f.vgk_running || late ? 'bad' : f.vgk_start === 1 ? 'ok' : 'warning', 'Vanguard driver',
+      f.vgk_start === null ? 'Not installed'
+        : !f.vgk_running ? (f.vgk_loaded_at_boot ? 'Closed after boot' : f.vgk_start === 1 ? 'Did not load' : 'Disabled')
+        : late ? 'Started after boot'
+        : f.vgk_start === 1 ? 'Running since boot' : 'Running, but off from the next boot'],
+    [f.vgc_start === 2 ? 'ok' : f.vgc_start === 3 ? 'warning' : 'bad', 'Vanguard service',
+      f.vgc_start === null ? 'Not installed' : `${start[f.vgc_start] ?? 'Unknown'}, ${f.vgc_running ? 'running' : 'stopped'}`],
+    [f.confirmation === 'pending' ? 'warning' : f.confirmation === 'unknown' ? 'info' : 'ok', 'Startup confirmed',
+      { confirmed: 'Yes', pending: 'Not yet: wait before restarting', clean_stop: 'Yes', absent: 'Nothing pending', unknown: 'Can\'t be read' }[f.confirmation]],
+    [f.secure_boot && f.tpm2 ? 'ok' : f.windows_11 ? 'bad' : 'info', 'Secure Boot and TPM 2.0',
+      f.secure_boot && f.tpm2 ? 'On' : f.windows_11 ? 'Missing: required on Windows 11' : 'Off, not required on Windows 10'],
+    [f.riot_found ? 'ok' : 'bad', 'Riot Client', f.riot_found ? 'Found' : 'Not found'],
   ];
-  $('righe').replaceChildren(...lista.map(([tono, nome, valore]) => {
+  $('rows').replaceChildren(...list.map(([tone, name, value]) => {
     const li = document.createElement('li');
-    li.dataset.tono = tono;
+    li.dataset.tone = tone;
     const d = document.createElement('div');
     const b = document.createElement('b');
     const s = document.createElement('span');
-    b.textContent = nome;
-    s.textContent = valore;
+    b.textContent = name;
+    s.textContent = value;
     d.append(b, s);
     li.append(d);
     return li;
   }));
 }
 
-function disegna(s, errore = '') {
-  ultimo = s;
-  righe(s.fatti);
-  $('controllo').checked = s.controllo;
-  const { esito, motivo } = s.diagnosi;
-  const [titolo, testo] = MOTIVI[motivo];
-  const azioni = [];
-  if (esito === 'mancante') azioni.push(['Apri Riot', gioca, 'primo']);
-
-  else azioni.push(['FIX', fix, 'primo fix']);
-  if (esito === 'pronto' || esito === 'avviso') azioni.push(['Apri Valorant', gioca]);
-  mostra(TONI[esito], titolo, testo, azioni, errore);
+function render(s, error = '') {
+  last = s;
+  rows(s.facts);
+  $('check').checked = s.check;
+  const { outcome, reason } = s.diagnosis;
+  const [title, text] = REASONS[reason];
+  const actions = outcome === 'missing' ? [['Open Riot', play, 'primary']] : [['FIX', fix, 'primary fix']];
+  if (outcome === 'ready' || outcome === 'warning') actions.push(['Open Valorant', play]);
+  show(TONES[outcome], title, text, actions, error);
 }
 
-function fix() {
-  if (ultimo?.fatti.gioco_aperto) {
-    mostra('avviso', 'Valorant o LoL è aperto', 'FIX chiude il gioco e il client Riot. Se sei in partita, la perdi.',
-      [['Chiudi e ripara', ripara, 'primo'], ['Annulla', () => disegna(ultimo)]]);
-  } else ripara();
+async function fix() {
+  const s = await invoke('status');
+  last = s;
+  if (s.facts.game_open) {
+    show('warning', 'A Riot game is open', 'FIX closes the game and the Riot Client. If you are in a match, you will leave it.',
+      [['Close and repair', repair, 'primary'], ['Cancel', () => render(last)]]);
+  } else repair();
 }
 
-async function ripara() {
-  if (occupato) return;
-  occupato = true;
-  guardia++;
-  const prima = ultimo;
-  mostra('attesa', 'Riparo Vanguard…', 'Accetta la richiesta di Windows. Ci vogliono pochi secondi.');
+async function repair() {
+  if (busy) return;
+  busy = true;
+  watch++;
+  const before = last;
+  show('waiting', 'Repairing Vanguard…', 'Accept the Windows prompt. It takes a few seconds.');
   try {
-    const s = await invoke('ripara');
-    occupato = false;
-    if (s.diagnosi.esito === 'riavvio') chiediRiavvio(s, prima);
-    else if (s.diagnosi.esito === 'pronto' || s.diagnosi.esito === 'avviso') { ultimo = s; righe(s.fatti); await gioca(); }
-    else disegna(s, 'FIX non è bastato. Reinstalla Vanguard da App e funzionalità, poi apri Riot.');
+    const s = await invoke('repair');
+    busy = false;
+    const { outcome } = s.diagnosis;
+    if (outcome === 'needs_restart') askRestart(s, before);
+    else if (outcome === 'ready' || outcome === 'warning') { last = s; rows(s.facts); await play(); }
+    else render(s, 'FIX was not enough. Uninstall Riot Vanguard from Windows Settings, then open Riot to reinstall it.');
   } catch (e) {
-    occupato = false;
-    disegna(await invoke('stato'), String(e));
+    busy = false;
+    render(await invoke('status'), String(e));
   }
 }
 
-const PERCHE = {
-  vgk_disattivato: 'Il driver di Vanguard era disattivato quando hai acceso il PC.',
-  vgk_fallito: 'Vanguard non è partito quando hai acceso il PC.',
-  vgk_chiuso: 'Vanguard è stato chiuso dopo l\'accensione, e Valorant non accetta che riparta a metà.',
-  vgk_in_ritardo: 'Vanguard è partito dopo l\'accensione, e Valorant vuole che ci sia dall\'inizio.',
+const WHY = {
+  vgk_disabled: 'The Vanguard driver was disabled when you turned on the PC.',
+  vgk_failed: 'Vanguard did not load when you turned on the PC.',
+  vgk_closed: 'Vanguard was closed after boot, and Valorant does not accept it starting again midway.',
+  vgk_late: 'Vanguard started after boot, and Valorant wants it there from the beginning.',
 };
 
-function chiediRiavvio(s, prima) {
-  ultimo = s;
-  righe(s.fatti);
-  const motivo = PERCHE[prima?.diagnosi.motivo] ?? PERCHE[s.diagnosi.motivo];
-  mostra('avviso', 'Riparato. Ora un riavvio', `${motivo} La causa è sistemata: basta un riavvio, poi riapro io Riot.`,
-    [['Riavvia ora', riavvia, 'primo'], ['Più tardi', () => disegna(ultimo)]]);
+function askRestart(s, before) {
+  last = s;
+  rows(s.facts);
+  const why = WHY[before?.diagnosis.reason] ?? WHY[s.diagnosis.reason];
+  show('warning', 'Repaired. Now restart', `${why} The cause is fixed: one restart is enough, then I reopen Riot for you.`,
+    [['Restart now', restart, 'primary'], ['Later', () => render(last)]]);
 }
 
-async function riavvia() {
+async function restart() {
   try {
-    await invoke('riavvia');
-    mostra('attesa', 'Il PC si riavvia tra 10 secondi', 'Al rientro mi riapro da solo e controllo Vanguard.');
-    occupato = true;
-  } catch (e) { disegna(ultimo, String(e)); }
+    await invoke('restart');
+    show('waiting', 'Restarting in 10 seconds', 'I will reopen by myself afterwards and check Vanguard.');
+    busy = true;
+  } catch (e) { render(last, String(e)); }
 }
 
-async function gioca() {
-  const dal = Date.now();
-  try { await invoke('apri_riot'); } catch (e) { return disegna(ultimo, String(e)); }
-  if (ultimo?.diagnosi.esito === 'mancante') return mostra('attesa', 'Riot è aperto', 'Premi Gioca: Vanguard si reinstalla. Poi riavvia il PC.', [['Ricontrolla', aggiorna]]);
-  mostra('ok', 'Premi Gioca in Riot', 'Resto a guardare e ti dico se Valorant accetta Vanguard.', [['Ricontrolla', aggiorna]]);
-  seguiGioco(dal);
+async function play() {
+  const since = Date.now();
+  try { await invoke('open_riot'); } catch (e) { return render(last, String(e)); }
+  if (last?.diagnosis.outcome === 'missing') return show('waiting', 'Riot is open', 'Press Play to reinstall Vanguard, then restart the PC.', [['Check again', refresh]]);
+  show('ok', 'Press Play in Riot', 'I keep watching and tell you whether Valorant accepts Vanguard.', [['Check again', refresh]]);
+  watchGame(since);
 }
 
-// L'ultima parola è di Valorant: il client Riot a volte sblocca Gioca per niente.
-async function seguiGioco(dal) {
-  const mia = ++guardia;
-  let avviato = 0;
-  while (mia === guardia && Date.now() - dal < 15 * 60 * 1000) {
+// Valorant has the last word: the Riot Client sometimes enables Play for nothing.
+async function watchGame(since) {
+  const mine = ++watch;
+  let started = 0;
+  while (mine === watch && Date.now() - since < 15 * 60 * 1000) {
     await new Promise((r) => setTimeout(r, 1500));
-    const e = await invoke('esito_gioco', { dalMs: dal });
-    if (mia !== guardia) return;
-    if (e.startsWith('guasto:')) {
-      const s = await invoke('stato');
-      if (e === 'guasto:VanguardNeedsReboot') return chiediRiavvio(s, s.diagnosi.esito === 'riavvio' ? s : { diagnosi: { motivo: 'vgk_in_ritardo' } });
-      return disegna(s, `Valorant si è fermato: ${e.slice(7)}. Premi FIX; se si ripete, reinstalla Vanguard.`);
+    const result = await invoke('game_result', { sinceMs: since });
+    if (mine !== watch) return;
+    if (result.startsWith('fault:')) {
+      const s = await invoke('status');
+      if (result === 'fault:VanguardNeedsReboot') return askRestart(s, s.diagnosis.outcome === 'needs_restart' ? s : { diagnosis: { reason: 'vgk_late' } });
+      return render(s, `Valorant stopped: ${result.slice(6)}. Press FIX. If it happens again, reinstall Vanguard.`);
     }
-    if (e === 'avviato' && !avviato) avviato = Date.now();
-    if (avviato && Date.now() - avviato > 15000) {
-      const s = await invoke('stato');
-      ultimo = s;
-      righe(s.fatti);
-      return mostra('ok', 'Valorant è partito', 'Nessun errore di Vanguard. Buona partita.', [['Ricontrolla', aggiorna]]);
+    if (result === 'started' && !started) started = Date.now();
+    if (started && Date.now() - started > 15000) {
+      const s = await invoke('status');
+      last = s;
+      rows(s.facts);
+      return show('ok', 'Valorant started', 'No Vanguard errors. Have a good game.', [['Check again', refresh]]);
     }
   }
 }
 
-async function aggiorna() {
-  guardia++;
-  disegna(await invoke('stato'));
+async function refresh() {
+  watch++;
+  render(await invoke('status'));
 }
 
-$('controllo').addEventListener('change', async (e) => {
-  const attivo = e.target.checked;
-  try { e.target.checked = await invoke('imposta_controllo', { attivo }); } catch (x) { e.target.checked = !attivo; disegna(ultimo, String(x)); }
+$('check').addEventListener('change', async (e) => {
+  const enabled = e.target.checked;
+  try { e.target.checked = await invoke('set_check', { enabled }); } catch (x) { render(last, String(x)); }
 });
 
-async function dopoRiavvio() {
-  mostra('attesa', 'Controllo Vanguard dopo il riavvio…', 'Aspetto che finisca di avviarsi.');
+async function afterRestart() {
+  show('waiting', 'Checking Vanguard after the restart…', 'Waiting for it to finish starting.');
   let s;
   for (let i = 0; i < 30; i++) {
-    s = await invoke('stato');
-    righe(s.fatti);
-    if (['pronto', 'avviso'].includes(s.diagnosi.esito) && s.fatti.conferma !== 'in_attesa') { disegna(s); return gioca(); }
+    s = await invoke('status');
+    rows(s.facts);
+    if (['ready', 'warning'].includes(s.diagnosis.outcome) && s.facts.confirmation !== 'pending') { render(s); return play(); }
     await new Promise((r) => setTimeout(r, 2000));
   }
-  disegna(s, 'Il riavvio non è bastato. Non riavviare ancora: disinstalla Riot Vanguard da App e funzionalità, poi apri Riot e lascialo reinstallare.');
+  render(s, 'The restart was not enough. Don\'t restart again yet: uninstall Riot Vanguard from Windows Settings, then open Riot and let it reinstall.');
 }
 
+const waitingForFix = () => !busy && $('error').hidden && !!document.querySelector('button.fix');
+
 (async () => {
-  const s = await invoke('stato');
-  $('controllo').checked = s.controllo;
-  if (s.dopo_riavvio) return dopoRiavvio();
-  disegna(s);
+  const s = await invoke('status');
+  $('check').checked = s.check;
+  if (s.after_restart) return afterRestart();
+  render(s);
   setInterval(async () => {
-    if (occupato || document.hidden || $('azioni').textContent.indexOf('FIX') < 0) return;
-    const n = await invoke('stato');
-    if (!occupato && $('azioni').textContent.indexOf('FIX') >= 0 && $('errore').hidden) disegna(n);
+    if (document.hidden || !waitingForFix()) return;
+    const fresh = await invoke('status');
+    if (waitingForFix()) render(fresh);
   }, 5000);
 })();

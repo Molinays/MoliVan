@@ -1,11 +1,11 @@
 {
   "name": "molivan",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build --no-bundle -- --locked",
-    "icon": "tauri icon docs/icona.svg",
+    "icon": "tauri icon docs/icon.svg",
     "test": "cd src-tauri && cargo test --locked"
   },
   "devDependencies": {

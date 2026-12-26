@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,18 +8,18 @@
 </head>
 <body>
 <main>
-  <section class="esito" id="esito" data-tono="attesa" aria-live="polite">
-    <h1 id="titolo">Controllo Vanguard…</h1>
-    <p id="testo">Un secondo.</p>
-    <p id="errore" class="errore" hidden></p>
-    <div class="azioni" id="azioni"></div>
+  <section class="verdict" id="verdict" data-tone="waiting" aria-live="polite">
+    <h1 id="title">Checking Vanguard…</h1>
+    <p id="text">One second.</p>
+    <p id="error" class="error" hidden></p>
+    <div class="actions" id="actions"></div>
   </section>
-  <section class="controlli">
-    <ul id="righe"></ul>
-    <label class="interruttore">
-      <input type="checkbox" id="controllo">
-      <span>Controlla Vanguard a ogni accensione</span>
-      <small>Si apre solo se qualcosa non va.</small>
+  <section class="checks">
+    <ul id="rows"></ul>
+    <label class="toggle">
+      <input type="checkbox" id="check">
+      <span>Check Vanguard at every boot</span>
+      <small>Opens only if something is wrong.</small>
     </label>
   </section>
 </main>

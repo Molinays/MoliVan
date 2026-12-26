@@ -1,3 +1,3 @@
-# Runtime C++ dentro l'exe: parte anche su un Windows appena installato.
+# C++ runtime inside the exe, so it starts on a freshly installed Windows too.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]

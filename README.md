@@ -1,89 +1,88 @@
-<p align="center"><img src="docs/icona.png" alt="" width="112" height="112"></p>
+<p align="center"><img src="docs/icon.png" alt="" width="112" height="112"></p>
 
 <h1 align="center">MoliVan</h1>
 
 <p align="center">
-  <strong>Valorant non parte per colpa di Vanguard? Premi FIX.</strong><br>
-  Un solo <code>.exe</code>, niente da installare. Windows 10 e 11.
+  <strong>Valorant blocked by Vanguard? Press FIX.</strong><br>
+  A single <code>.exe</code>, nothing to install. Windows 10 and 11.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Molinays/MoliVan/releases/latest"><img alt="Versione" src="https://img.shields.io/github/v/release/Molinays/MoliVan?style=flat-square&label=versione&color=2F7BFF"></a>
-  <a href="https://github.com/Molinays/MoliVan/actions/workflows/test.yml"><img alt="Test" src="https://img.shields.io/github/actions/workflow/status/Molinays/MoliVan/test.yml?branch=main&style=flat-square&label=test"></a>
-  <a href="LICENSE"><img alt="Licenza MIT" src="https://img.shields.io/badge/licenza-MIT-2F7BFF?style=flat-square"></a>
+  <a href="https://github.com/Molinays/MoliVan/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/Molinays/MoliVan?style=flat-square&label=version&color=2F7BFF"></a>
+  <a href="https://github.com/Molinays/MoliVan/actions/workflows/test.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/Molinays/MoliVan/test.yml?branch=main&style=flat-square&label=tests"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2F7BFF?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Molinays/MoliVan/releases/latest/download/MoliVan.exe"><strong>Scarica MoliVan.exe</strong></a>
-  &nbsp;·&nbsp; <a href="README.en.md">English</a>
+  <a href="https://github.com/Molinays/MoliVan/releases/latest/download/MoliVan.exe"><strong>Download MoliVan.exe</strong></a>
 </p>
 
-<p align="center"><img src="docs/bloccato.png" alt="MoliVan segnala che il servizio di Vanguard è disattivato e propone il tasto FIX" width="820"></p>
+<p align="center"><img src="docs/blocked.png" alt="MoliVan reporting a disabled Vanguard service, with the FIX button" width="820"></p>
 
-## Quando serve
+## When you need it
 
-- Riot ti chiede di riavviare il PC, riavvii e te lo chiede di nuovo.
-- Il tasto Gioca funziona, ma Valorant si ferma con **VAN 57**.
-- Hai ottimizzato Windows e il servizio di Vanguard è finito disattivato.
+- Riot asks for a restart, you restart, and it asks again.
+- Play works, but Valorant stops with **VAN 57**.
+- You optimized or debloated Windows and the Vanguard service ended up disabled.
 
-## Come si usa
+## How to use it
 
-1. Apri `MoliVan.exe`. Il controllo parte da solo e non modifica nulla.
-2. Premi **FIX** e accetta la richiesta di amministratore.
-3. Premi **Gioca** in Riot. MoliVan legge il log di Valorant e ti dice se Vanguard è stato accettato.
+1. Open `MoliVan.exe`. It checks your PC without changing anything.
+2. Press **FIX** and accept the administrator prompt.
+3. Press **Play** in Riot. MoliVan reads Valorant's log and tells you whether Vanguard was accepted.
 
-FIX chiude Riot, e anche il gioco se è aperto: in quel caso ti avvisa prima.
+FIX closes Riot, and the game if it is open. It warns you first if a game is running.
 
-## Serve riavviare?
+## Do I have to restart?
 
-| Problema | Dopo FIX |
+| Problem | After FIX |
 |---|---|
-| Servizio di Vanguard disattivato o fermo | Giochi subito |
-| Servizio su Manuale | Giochi già: FIX evita il blocco alla prossima accensione |
-| Driver disattivato, ma ancora attivo in questa sessione | Giochi già: FIX evita il blocco alla prossima accensione |
-| Driver non partito all'accensione | Un riavvio |
-| Vanguard chiuso o ripartito dopo l'accensione | Un riavvio |
-| Vanguard mancante | Lo reinstalla Riot |
+| Vanguard service disabled or stopped | Play right away |
+| Service set to Manual | You can already play. FIX prevents a block at the next boot |
+| Driver disabled but still loaded in this session | You can already play. FIX prevents a block at the next boot |
+| Driver did not load at boot | One restart |
+| Vanguard closed or started after boot | One restart |
+| Vanguard missing | Riot reinstalls it |
 
-Valorant accetta Vanguard solo se il driver è attivo da quando hai acceso il PC. Se non lo era, nessun programma può rimediare senza ingannare l'anticheat, e MoliVan non lo fa. Ti spiega il motivo, ti chiede un riavvio e al rientro si riapre da solo.
+Valorant only accepts Vanguard if its driver has been running since you turned on the PC. When it hasn't, no program can save that session without deceiving the anti-cheat, and MoliVan doesn't do that. It explains why, asks for one restart, and reopens by itself afterwards.
 
-<p align="center"><img src="docs/riavvio.png" alt="MoliVan spiega perché serve un riavvio e propone Riavvia ora o Più tardi" width="820"></p>
+<p align="center"><img src="docs/restart.png" alt="MoliVan explaining why a restart is needed, with Restart now and Later" width="820"></p>
 
-## Perché a volte un riavvio non basta
+## Why one restart is sometimes not enough
 
-Quando parte, il driver `vgk` segna l'avvio come "non confermato". A confermarlo è il servizio `vgc`. Se `vgc` non parte, il driver si conferma da solo dopo circa **3 minuti**.
+When the `vgk` driver loads, it marks the start as unconfirmed. The `vgc` service then confirms it. If `vgc` doesn't run, the driver confirms itself after about **3 minutes**.
 
-Se riavvii prima, all'accensione dopo il driver può rifiutarsi di partire. Da fermo non può confermarsi, quindi il blocco resta anche ai riavvii successivi, finché non parte `vgc`.
+If you restart sooner, the driver may refuse to load at the next boot. While stopped it can't confirm itself, so the block survives further restarts until `vgc` runs.
 
-MoliVan mette `vgc` su Automatico, così la conferma arriva in pochi secondi. È la stessa impostazione che [Riot indica per VAN 57](https://support.riotgames.com/riot/performance/error-van-57).
+MoliVan sets `vgc` to Automatic, so confirmation takes a few seconds. It is the same setting [Riot recommends for VAN 57](https://support.riotgames.com/riot/performance/error-van-57).
 
-> I 3 minuti e i passaggi qui sopra vengono da misure e log su un PC Windows 10. Riot non documenta questo meccanismo e potrebbe cambiarlo.
+> The 3 minutes and the steps above come from measurements and logs on one Windows 10 PC. Riot doesn't document this mechanism and may change it.
 
-## Cosa modifica
+## What it changes
 
-- L'avvio di due servizi: `vgk` (Sistema) e `vgc` (Automatico). Poi riavvia `vgc`.
-- Se scegli **Riavvia ora**, una voce `RunOnce` per riaprirsi una volta sola.
-- Se attivi **Controlla Vanguard a ogni accensione**, una voce `Run`. È spento di base e si toglie dallo stesso interruttore.
+- The start type of two services: `vgk` (System) and `vgc` (Automatic). Then it restarts `vgc`.
+- If you choose **Restart now**, a `RunOnce` entry so it can reopen once.
+- If you turn on **Check Vanguard at every boot**, a `Run` entry. It is off by default, and the same switch removes it.
 
-Non modifica i file di Vanguard o del gioco, non legge la memoria dei processi e non si collega a internet.
+It doesn't modify Vanguard or game files, read process memory, or connect to the internet.
 
-## Firma e avviso di Windows
+## Signature and Windows warning
 
-L'exe è firmato **Molinays** con un certificato autofirmato, non rilasciato da un'autorità riconosciuta. La firma permette di accorgersi se il file è stato alterato, ma Windows mostra comunque "Autore sconosciuto" e può comparire **"PC protetto da Windows"**: premi **Ulteriori informazioni**, poi **Esegui comunque**.
+The exe is signed **Molinays** with a self-signed certificate, not one issued by a recognized authority. The signature reveals whether the file was altered, but Windows still shows "Unknown publisher", and **"Windows protected your PC"** may appear: choose **More info**, then **Run anyway**.
 
-Per controllare il file, confronta l'impronta SHA-256 con quella nella [pagina della versione](https://github.com/Molinays/MoliVan/releases/latest):
+To verify the file, compare its SHA-256 hash with the one on the [release page](https://github.com/Molinays/MoliVan/releases/latest):
 
 ```powershell
 Get-FileHash .\MoliVan.exe
 ```
 
-## Cosa è stato provato
+## What has been tested
 
-Provato con Valorant su Windows 10 22H2, creando apposta i guasti. **Non ancora provato** su Windows 11, con League of Legends e con Vanguard disinstallato. Se lo usi lì, [racconta com'è andata](https://github.com/Molinays/MoliVan/issues/new/choose).
+Tested with Valorant on Windows 10 22H2, creating the faults on purpose. **Not yet tested** on Windows 11, with League of Legends, or with Vanguard uninstalled. If you use it there, [tell me how it went](https://github.com/Molinays/MoliVan/issues/new/choose).
 
-## Compilarlo
+## Build it yourself
 
-Servono [Rust](https://rustup.rs) con gli strumenti C++ di Visual Studio e [Node.js](https://nodejs.org).
+You need [Rust](https://rustup.rs) with the Visual Studio C++ tools and [Node.js](https://nodejs.org).
 
 ```powershell
 npm install
@@ -91,17 +90,17 @@ npm test
 npm run build
 ```
 
-L'exe finisce in `src-tauri\target\release\molivan.exe`.
+The exe is written to `src-tauri\target\release\molivan.exe`.
 
-| File | Contenuto |
+| File | Contents |
 |---|---|
-| [`diagnosi.rs`](src-tauri/src/diagnosi.rs) | Decide cosa fare. Nessun accesso a Windows, provato su 27.648 combinazioni |
-| [`sistema.rs`](src-tauri/src/sistema.rs) | Legge lo stato del PC e ripara i servizi |
-| [`main.rs`](src-tauri/src/main.rs) | Collega interfaccia e sistema |
-| [`ui/`](ui) | Interfaccia in HTML, CSS e JavaScript |
+| [`diagnosis.rs`](src-tauri/src/diagnosis.rs) | Decides what to do. No access to Windows, tested on 27,648 combinations |
+| [`system.rs`](src-tauri/src/system.rs) | Reads the state of the PC and repairs the services |
+| [`main.rs`](src-tauri/src/main.rs) | Connects the interface to the system |
+| [`ui/`](ui) | Interface in HTML, CSS and JavaScript |
 
-## Licenza
+## License
 
 [MIT](LICENSE) © 2026 Molinays
 
-MoliVan non è affiliato a Riot Games né approvato da Riot Games. Valorant, Vanguard e League of Legends sono marchi dei rispettivi proprietari.
+MoliVan is not affiliated with or endorsed by Riot Games. Valorant, Vanguard and League of Legends are trademarks of their respective owners.
